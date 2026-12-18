@@ -1,0 +1,146 @@
+<div class="page-head">
+  <h1>File de modération</h1>
+  @if (list(); as l) {
+    <span class="muted">{{ l.total }} signalement(s)</span>
+  }
+</div>
+
+@if (notice()) {
+  <p class="alert success" role="status">{{ notice() }}</p>
+}
+@if (error()) {
+  <p class="alert error" role="alert">{{ error() }}</p>
+}
+
+<div class="filters">
+  <label>Statut
+    <select (change)="setFilter('status', $event)">
+      <option value="open" [selected]="status() === 'open'">À traiter</option>
+      <option value="closed" [selected]="status() === 'closed'">Traités</option>
+      <option value="" [selected]="status() === ''">Tous</option>
+    </select>
+  </label>
+  <label>Motif
+    <select (change)="setFilter('reason', $event)">
+      <option value="">Tous les motifs</option>
+      @for (r of reasons; track r) {
+        <option [value]="r" [selected]="r === reason()">{{ reasonLabels[r] }}</option>
+      }
+    </select>
+  </label>
+  <label>Ville
+    <select (change)="setFilter('city', $event)">
+      <option value="">Toutes les villes</option>
+      @for (c of cities(); track c._id) {
+        <option [value]="c._id" [selected]="c._id === city()">{{ c.name }}</option>
+      }
+    </select>
+  </label>
+</div>
+
+<div class="queue">
+  <!-- Colonne gauche : la liste -->
+  <section class="queue-list" aria-label="Signalements">
+    @if (loadingList() && !list()) {
+      <p class="muted pad">Chargement…</p>
+    }
+    @if (list(); as l) {
+      @for (r of l.items; track r._id) {
+        <button type="button" class="report-row" [class.selected]="r._id === selectedId()" (click)="select(r._id)">
+          <span class="row-top">
+            <span class="chip" [attr.data-reason]="r.reason">{{ reasonLabels[r.reason] }}</span>
+            <span class="muted small">{{ r.city.name }} · {{ age(r.createdAt) }}</span>
+          </span>
+          <span class="row-text">{{ r.post.text }}</span>
+          <span class="muted small">par {{ r.post.author.name }}
+            @if (r.status === 'closed') { · <strong>traité</strong> }
+          </span>
+        </button>
+      } @empty {
+        <p class="muted pad">Aucun signalement pour ces filtres.</p>
+      }
+
+      @if (l.pages > 1) {
+        <div class="pager">
+          <button type="button" class="btn ghost" [disabled]="l.page <= 1" (click)="goToPage(l.page - 1)">‹ Précédent</button>
+          <span class="small">Page {{ l.page }} / {{ l.pages }}</span>
+          <button type="button" class="btn ghost" [disabled]="l.page >= l.pages" (click)="goToPage(l.page + 1)">Suivant ›</button>
+        </div>
+      }
+    }
+  </section>
+
+  <!-- Colonne droite : le détail et la décision -->
+  <section class="queue-detail card" aria-label="Détail du signalement">
+    @if (detail(); as d) {
+      <div class="detail-head">
+        <span class="chip" [attr.data-reason]="d.reason">{{ reasonLabels[d.reason] }}</span>
+        <span class="muted small">Signalé le {{ d.createdAt | date: 'dd/MM/yyyy HH:mm' }} par {{ d.reporter.name }}</span>
+      </div>
+      @if (d.comment) {
+        <p class="comment">« {{ d.comment }} »</p>
+      }
+
+      <h2>Publication</h2>
+      <blockquote class="post" [class.removed]="d.post.status === 'removed'">{{ d.post.text }}</blockquote>
+      <p class="muted small">
+        {{ d.city.name }} · {{ d.post.zone.name }} · publiée le {{ d.post.createdAt | date: 'dd/MM/yyyy' }}
+        @if (d.post.status === 'removed') { · <strong class="danger">retirée</strong> }
+      </p>
+
+      <h2>Auteur</h2>
+      <p>
+        {{ d.post.author.name }}
+        @if (d.post.author.status === 'suspended') { <span class="tag danger">suspendu</span> }
+        <span class="tag">{{ d.post.author.warningsCount }} avertissement(s)</span>
+      </p>
+
+      @if (related().length) {
+        <h2>Autres signalements de cette publication ({{ related().length }})</h2>
+        <ul class="related">
+          @for (r of related(); track r._id) {
+            <li>
+              <span class="chip" [attr.data-reason]="r.reason">{{ reasonLabels[r.reason] }}</span>
+              <span class="small muted">{{ r.createdAt | date: 'dd/MM HH:mm' }} · {{ r.status === 'open' ? 'ouvert' : 'traité' }}</span>
+              @if (r.comment) { <span class="small">« {{ r.comment }} »</span> }
+            </li>
+          }
+        </ul>
+      }
+
+      @if (d.status === 'open') {
+        <h2>Décision</h2>
+        <div class="actions">
+          @for (a of actions; track a) {
+            <button type="button" class="btn action" [class.chosen]="action() === a" [attr.data-action]="a"
+                    [disabled]="a === 'suspend_author' && !auth.isAdmin()"
+                    [title]="a === 'suspend_author' && !auth.isAdmin() ? 'Réservé à l\'administrateur' : ''"
+                    (click)="chooseAction(a)">
+              {{ actionLabels[a] }}
+            </button>
+          }
+        </div>
+
+        @if (action()) {
+          <label for="motive" class="motive-label">Motif (obligatoire, modifiable)</label>
+          <textarea id="motive" rows="3" [value]="motive()" (input)="setMotive($event)"></textarea>
+          <p class="small muted">
+            Cette décision clôt aussi {{ openRelated() }} autre(s) signalement(s) ouvert(s) de cette publication.
+          </p>
+          <button type="button" class="btn primary" [disabled]="!canConfirm()" (click)="confirm()">
+            {{ submitting() ? 'Enregistrement…' : 'Confirmer : ' + actionLabels[action()!] }}
+          </button>
+        }
+      } @else if (d.decision) {
+        <h2>Décision prise</h2>
+        <p><strong>{{ actionLabels[d.decision.action] }}</strong> par {{ decidedByName(d) }},
+          le {{ d.decision.decidedAt | date: 'dd/MM/yyyy HH:mm' }}</p>
+        <p class="comment">« {{ d.decision.motive }} »</p>
+      }
+    } @else if (selectedId()) {
+      <p class="muted">Chargement…</p>
+    } @else {
+      <p class="muted">Choisissez un signalement dans la liste.</p>
+    }
+  </section>
+</div>

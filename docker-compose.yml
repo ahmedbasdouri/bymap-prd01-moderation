@@ -1,0 +1,40 @@
+# Lancement : docker compose up --build   puis ouvrir http://localhost:8080
+# Les variables viennent du fichier .env à la racine (copie de .env.example).
+services:
+  mongo:
+    image: mongo:7
+    restart: unless-stopped
+    volumes:
+      - mongo-data:/data/db
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping')"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  api:
+    build: ./api
+    restart: unless-stopped
+    depends_on:
+      mongo:
+        condition: service_healthy
+    environment:
+      PORT: 3000
+      MONGODB_URI: mongodb://mongo:27017/bymap_moderation
+      JWT_SECRET: ${JWT_SECRET:?Définissez JWT_SECRET dans .env}
+      JWT_EXPIRES_IN: 8h
+      SEED_ADMIN_PASSWORD: ${SEED_ADMIN_PASSWORD:?Définissez SEED_ADMIN_PASSWORD dans .env}
+      SEED_MODERATOR_PASSWORD: ${SEED_MODERATOR_PASSWORD:?Définissez SEED_MODERATOR_PASSWORD dans .env}
+    ports:
+      - "3000:3000"
+
+  web:
+    build: ./web
+    restart: unless-stopped
+    depends_on:
+      - api
+    ports:
+      - "8080:80"
+
+volumes:
+  mongo-data:

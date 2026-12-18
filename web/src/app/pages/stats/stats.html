@@ -1,0 +1,100 @@
+<div class="page-head">
+  <h1>Statistiques</h1>
+</div>
+
+@if (error()) {
+  <p class="alert error" role="alert">{{ error() }}</p>
+}
+
+<div class="filters">
+  <label>Période
+    <select (change)="setDays($event)">
+      <option [value]="7" [selected]="days() === 7">7 derniers jours</option>
+      <option [value]="30" [selected]="days() === 30">30 derniers jours</option>
+      <option [value]="90" [selected]="days() === 90">90 derniers jours</option>
+    </select>
+  </label>
+  <label>Ville
+    <select (change)="setCity($event)">
+      <option value="">Toutes les villes</option>
+      @for (c of stats()?.cities ?? []; track c.id) {
+        <option [value]="c.id" [selected]="c.id === city()">{{ c.name }}</option>
+      }
+    </select>
+  </label>
+</div>
+
+@if (stats(); as s) {
+  <div class="kpis">
+    <div class="card kpi"><span class="kpi-value">{{ s.totals.received }}</span><span class="muted">Signalements reçus</span></div>
+    <div class="card kpi"><span class="kpi-value">{{ s.totals.treated }}</span><span class="muted">Signalements traités</span></div>
+    <div class="card kpi"><span class="kpi-value">{{ s.totals.open }}</span><span class="muted">Encore ouverts (total)</span></div>
+    <div class="card kpi">
+      <span class="kpi-value">{{ s.avgHandlingHours === null ? '—' : (s.avgHandlingHours | number: '1.0-1') + ' h' }}</span>
+      <span class="muted">Délai moyen de traitement</span>
+    </div>
+  </div>
+
+  <section class="card">
+    <h2>Reçus et traités par jour</h2>
+    <div class="legend small">
+      <span><i class="dot received"></i> Reçus</span>
+      <span><i class="dot treated"></i> Traités</span>
+    </div>
+    <div class="chart" role="img" aria-label="Signalements reçus et traités par jour">
+      @for (r of rows(); track r.date) {
+        <div class="chart-col" [title]="r.label + ' : ' + r.received + ' reçu(s), ' + r.treated + ' traité(s)'">
+          <div class="bars">
+            <div class="bar received" [style.height]="height(r.received)"></div>
+            <div class="bar treated" [style.height]="height(r.treated)"></div>
+          </div>
+          <span class="chart-label">{{ r.label }}</span>
+        </div>
+      }
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>Par ville</h2>
+    <table class="table">
+      <thead><tr><th>Ville</th><th>Reçus</th><th>Traités</th><th>Délai moyen</th></tr></thead>
+      <tbody>
+        @for (c of cityDelays(); track c.name) {
+          <tr>
+            <td>{{ c.name }}</td>
+            <td>{{ c.received }}</td>
+            <td>{{ c.treated }}</td>
+            <td>{{ c.hours === null ? '—' : (c.hours | number: '1.0-1') + ' h' }}</td>
+          </tr>
+        }
+      </tbody>
+    </table>
+  </section>
+
+  <section class="card">
+    <h2>Détail par jour et par ville <span class="muted small">(reçus / traités)</span></h2>
+    <div class="table-scroll">
+      <table class="table compact">
+        <thead>
+          <tr><th>Jour</th>
+            @for (c of shownCities(); track c.id) { <th>{{ c.name }}</th> }
+            <th>Total</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (r of rows(); track r.date) {
+            @if (r.received || r.treated) {
+              <tr>
+                <td>{{ r.label }}</td>
+                @for (c of shownCities(); track c.id) {
+                  <td>{{ r.byCity[c.id]?.received ?? 0 }} / {{ r.byCity[c.id]?.treated ?? 0 }}</td>
+                }
+                <td><strong>{{ r.received }} / {{ r.treated }}</strong></td>
+              </tr>
+            }
+          }
+        </tbody>
+      </table>
+    </div>
+  </section>
+}
